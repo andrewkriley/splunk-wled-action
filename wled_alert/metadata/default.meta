@@ -1,0 +1,14 @@
+[]
+access = read : [ * ], write : [ admin, sc_admin ]
+
+[alert_actions/wled_led]
+export = system
+
+[collections/wled_severity]
+export = system
+
+[transforms/wled_severity_lookup]
+export = system
+
+[views]
+export = system

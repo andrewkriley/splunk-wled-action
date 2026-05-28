@@ -1,0 +1,132 @@
+<dashboard version="1.1" theme="dark">
+  <label>WLED Status</label>
+  <description>Current state of each reporter feeding the WLED LED, the aggregated worst-of-N color the aggregator computed on its last run, and how fresh each reporter's data is. If the LED looks wrong, this dashboard says why.</description>
+
+  <!-- Row 1: Per-reporter current severity + freshness -->
+  <row>
+    <panel>
+      <title>Reporters — current severity + freshness</title>
+      <table>
+        <search>
+          <query><![CDATA[| inputlookup wled_severity_lookup
+| eval age_seconds = round(now() - ts, 0)
+| eval age = case(age_seconds < 60, age_seconds . " s", age_seconds < 3600, round(age_seconds/60, 0) . " min", 1==1, round(age_seconds/3600, 1) . " h")
+| eval stale = if(age_seconds > 300, "STALE (>5m, excluded)", "fresh")
+| eval last_seen = strftime(ts, "%Y-%m-%d %H:%M:%S")
+| sort - ts
+| rename reporter as "Reporter", severity as "Severity", last_seen as "Last seen", age as "Age", stale as "Status"
+| table "Reporter", "Severity", "Last seen", "Age", "Status"]]></query>
+          <earliest>0</earliest>
+          <latest></latest>
+          <refresh>15s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">25</option>
+      </table>
+    </panel>
+  </row>
+
+  <!-- Row 2: Aggregator output history + alert action invocations -->
+  <row>
+    <panel>
+      <title>Aggregator — last 30 runs</title>
+      <table>
+        <search>
+          <query><![CDATA[index=_internal sourcetype=scheduler savedsearch_name="WLED Aggregator" earliest=-1h
+| head 30
+| eval ts = strftime(_time, "%Y-%m-%d %H:%M:%S")
+| table ts, result_count, status
+| rename ts as "Time", result_count as "Rows", status as "Result"]]></query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+          <refresh>30s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">30</option>
+      </table>
+    </panel>
+    <panel>
+      <title>WLED alert action — last 30 invocations</title>
+      <table>
+        <search>
+          <query><![CDATA[index=_internal sourcetype=splunkd component=ExecProcessor wled_led earliest=-1h
+| head 30
+| rex field=_raw "set color=(?<color>\w+)"
+| where isnotnull(color)
+| eval ts = strftime(_time, "%Y-%m-%d %H:%M:%S")
+| table ts, color
+| rename ts as "Time", color as "Color sent"]]></query>
+          <earliest>-1h</earliest>
+          <latest>now</latest>
+          <refresh>30s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">30</option>
+      </table>
+    </panel>
+  </row>
+
+  <!-- Row 3: Worst-of-N right now -->
+  <row>
+    <panel>
+      <title>Right now</title>
+      <single>
+        <search>
+          <query><![CDATA[| inputlookup wled_severity_lookup
+| where ts > relative_time(now(), "-5m")
+| eval sev_num = case(severity="red", 4, severity="yellow", 3, severity="green", 2, 1==1, 1)
+| stats max(sev_num) as worst_num
+| eval color = case(worst_num=4, "RED", worst_num=3, "YELLOW", worst_num=2, "GREEN", 1==1, "OFF")
+| table color]]></query>
+          <earliest>0</earliest>
+          <latest></latest>
+          <refresh>15s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="underLabel">Worst severity across fresh reporters</option>
+        <option name="colorMode">block</option>
+        <option name="useColors">1</option>
+        <option name="rangeColors">["0x53a051","0xf8be34","0xdc4e41"]</option>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Fresh reporters</title>
+      <single>
+        <search>
+          <query><![CDATA[| inputlookup wled_severity_lookup
+| where ts > relative_time(now(), "-5m")
+| stats count]]></query>
+          <earliest>0</earliest>
+          <latest></latest>
+          <refresh>15s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="underLabel">Reporters with samples in last 5 min</option>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+    <panel>
+      <title>Stale reporters</title>
+      <single>
+        <search>
+          <query><![CDATA[| inputlookup wled_severity_lookup
+| where ts <= relative_time(now(), "-5m")
+| stats count]]></query>
+          <earliest>0</earliest>
+          <latest></latest>
+          <refresh>15s</refresh>
+          <refreshType>delay</refreshType>
+        </search>
+        <option name="underLabel">Excluded — no sample in 5 min</option>
+        <option name="colorMode">block</option>
+        <option name="rangeColors">["0x53a051","0xf8be34"]</option>
+        <option name="rangeValues">[0]</option>
+        <option name="drilldown">none</option>
+      </single>
+    </panel>
+  </row>
+</dashboard>

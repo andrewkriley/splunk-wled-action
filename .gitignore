@@ -1,0 +1,12 @@
+dist/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Splunk runtime — never commit anything that might land under local/
+wled_alert/local/

@@ -1,0 +1,93 @@
+# Example reporter saved searches — copy + adapt to your own metrics.
+#
+# Each reporter:
+#   1. Computes its current severity tier (red / yellow / green) for one
+#      metric, using your own SPL.
+#   2. UPSERTS one row to the wled_severity KV Store keyed by a stable
+#      reporter name (the _key field).
+#
+# The aggregator (shipped in the wled_alert app's default/savedsearches.conf)
+# reads the KV Store every minute, filters to rows updated in the last 5 min,
+# picks max(severity), and drives the LED.
+#
+# To use: paste these stanzas into your own Splunk app's savedsearches.conf
+# (e.g. $SPLUNK_HOME/etc/apps/search/local/savedsearches.conf) and change
+# the SPL inside each `search = ...` block to query your indexes / metrics.
+
+
+# ── Reporter pattern: CPU utilisation example ─────────────────────────────
+#
+# Watches the worst CPU utilisation across whatever hosts you're monitoring.
+# Replace the mstats query with whatever produces a single number you can
+# threshold-test.
+#
+# Tier mapping in this example:
+#   Red    > 90%  — flapping or pegged
+#   Yellow > 70%  — sustained high load
+#   Green  ≤ 70%  — calm
+[WLED Reporter — CPU worst]
+search = | mstats latest(_value) as v WHERE index=<your_metrics_index> metric_name=<your_cpu_metric> BY host \
+| stats max(v) as worst_cpu \
+| eval cpu_pct = round(worst_cpu * 100, 1) \
+| eval severity = case(cpu_pct > 90, "red", cpu_pct > 70, "yellow", 1==1, "green") \
+| eval reporter = "cpu_worst", ts = now(), _key = "cpu_worst" \
+| table _key, reporter, severity, ts \
+| outputlookup append=false key_field=_key wled_severity_lookup
+dispatch.earliest_time = -5m
+dispatch.latest_time   = now
+cron_schedule = * * * * *
+enableSched   = 1
+
+
+# ── Reporter pattern: Memory utilisation example ──────────────────────────
+[WLED Reporter — Memory worst]
+search = | mstats latest(_value) as used WHERE index=<your_metrics_index> metric_name=<your_mem_used_metric> BY host \
+| appendcols [| mstats latest(_value) as total WHERE index=<your_metrics_index> metric_name=<your_mem_total_metric> BY host] \
+| eval mem_pct = round(used / total * 100, 1) \
+| stats max(mem_pct) as worst_mem \
+| eval severity = case(worst_mem > 90, "red", worst_mem > 75, "yellow", 1==1, "green") \
+| eval reporter = "memory_worst", ts = now(), _key = "memory_worst" \
+| table _key, reporter, severity, ts \
+| outputlookup append=false key_field=_key wled_severity_lookup
+dispatch.earliest_time = -5m
+dispatch.latest_time   = now
+cron_schedule = * * * * *
+enableSched   = 1
+
+
+# ── Reporter pattern: Disk fullness example ───────────────────────────────
+#
+# Disk thresholds are deliberately tighter than CPU/memory because disk-full
+# often breaks services rather than just slowing them. Adjust for your
+# tolerance.
+[WLED Reporter — Disk worst]
+search = index=<your_disk_inventory_index> sourcetype=<your_disk_sourcetype> earliest=-15m \
+| stats latest(used_pct) as pct, latest(total_bytes) as total_b by host, mountpoint \
+| where total_b > 5368709120 \
+| stats max(pct) as worst_disk \
+| eval severity = case(worst_disk > 90, "red", worst_disk > 80, "yellow", 1==1, "green") \
+| eval reporter = "disk_worst", ts = now(), _key = "disk_worst" \
+| table _key, reporter, severity, ts \
+| outputlookup append=false key_field=_key wled_severity_lookup
+dispatch.earliest_time = -15m
+dispatch.latest_time   = now
+cron_schedule = * * * * *
+enableSched   = 1
+
+
+# ── Reporter pattern: Error-rate spike example ────────────────────────────
+#
+# Counts ERROR-level events in the last 5 minutes from whatever your app
+# logs index is. Tier by count thresholds you find meaningful for your
+# traffic.
+[WLED Reporter — App error rate]
+search = index=<your_app_logs_index> log_level=ERROR earliest=-5m \
+| stats count as error_count \
+| eval severity = case(error_count > 100, "red", error_count > 10, "yellow", 1==1, "green") \
+| eval reporter = "app_error_rate", ts = now(), _key = "app_error_rate" \
+| table _key, reporter, severity, ts \
+| outputlookup append=false key_field=_key wled_severity_lookup
+dispatch.earliest_time = -5m
+dispatch.latest_time   = now
+cron_schedule = * * * * *
+enableSched   = 1
