@@ -1,4 +1,4 @@
-# Splunk WLED Action
+# splunk-wled-action
 
 A Splunk custom alert action that drives a [WLED](https://kno.wled.ge/)-controlled
 LED from saved-search alerts. Designed to make a *physical* LED reflect Splunk's
