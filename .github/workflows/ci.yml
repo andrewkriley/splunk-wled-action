@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches-ignore: [main]
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python syntax check
+        run: python3 -m compileall -q wled_alert/bin
+
+      - name: Build Splunk app tarball
+        run: ./build.sh
+
+      - name: Upload tarball artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wled_alert-tarball
+          path: dist/wled_alert-*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
