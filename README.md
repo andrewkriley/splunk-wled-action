@@ -218,3 +218,30 @@ no warranty.
 Issues and PRs welcome. This is a small app intentionally — if you have an
 idea that significantly grows the scope (Home Assistant integration, multi-
 LED support, MQTT, etc.), open an issue first to discuss.
+
+`main` is protected: direct pushes are blocked, every change lands via a
+pull request, and the `build` CI check must be green before merging.
+
+## Releasing
+
+Versions follow [SemVer](https://semver.org/) and the changelog follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The version in
+`wled_alert/default/app.conf` is the single source of truth — the release
+workflow refuses to publish a tag that disagrees with it.
+
+To cut a release:
+
+1. On a branch, bump `version = X.Y.Z` in **both** stanzas of
+   `wled_alert/default/app.conf` (`[id]` and `[launcher]`).
+2. Add a `## [X.Y.Z] — <short title>` section to `CHANGELOG.md` describing
+   the changes.
+3. Open a PR, get the `build` check green, merge to `main`.
+4. Tag the merge commit and push the tag:
+   ```sh
+   git checkout main && git pull
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+5. The `Release` workflow runs, verifies the tag matches `app.conf`, builds
+   the tarball, and creates a GitHub Release whose notes are the matching
+   `CHANGELOG.md` section, with `wled_alert-X.Y.Z.tar.gz` attached.
